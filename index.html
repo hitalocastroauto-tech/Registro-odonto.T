@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="style.css">
+    <title>REGISTRO ODONTO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+</head>
+<body>
+  <div id="time"></div>
+
+  <h1>
+    <span aria-hidden="true">🦷</span>
+    Thainá Bomfim
+    <span aria-hidden="true">🦷</span>
+  </h1>
+
+  <div id="topBar">
+    <div class="dropdown" tabindex="0">
+      <button>Histórico Diário</button>
+      <div class="dropdown-content">
+        <button onclick="mostrarHistoricoDiario()">Ver</button>
+      </div>
+    </div>
+    <div class="dropdown" tabindex="0">
+      <button>Histórico Mensal</button>
+      <div class="dropdown-content">
+        <button onclick="mostrarHistoricoMensal()">Ver</button>
+      </div>
+    </div>
+    <button onclick="zerarContadores()">Zerar</button>
+    <button id="btnCalendario" title="Selecionar dia">
+  📅
+</button>
+  </div>
+
+  <main>
+    <div id="buttonsContainer"></div>
+  </main>
+
+  <div id="historyModal" role="dialog" aria-modal="true">
+    <div id="historyContent">
+      <button id="closeHistory" onclick="fecharHistorico()">✖</button>
+      <button id="exportPdfBtn" onclick="exportarPDF()">Exportar PDF</button>
+      <div id="historyContainer"></div>
+    </div>
+  </div>
+
+ 
+
+<script>
+const atividades = [
+  "Rest classe I", "Rest classe II", "Rest classe III", "Rest classe IV", "Rest classe V",
+  "Exodontia", "Estomatologia", "1º consulta", "Urgência", "Acesso endodôntico", "Raspagem", "Profilaxia",
+  "ATF", "ART", "Provisorio", "Tratamento pericoronarite", "Tratamento concluído", "Atendimentos gestantes"
+];
+
+let contadores = {};
+let historico = JSON.parse(localStorage.getItem('historico')) || {};
+let historicoDetalhado = JSON.parse(localStorage.getItem('historicoDetalhado')) || {};
+
+function criarBotoes() {
+  const container = document.getElementById("buttonsContainer");
+  container.innerHTML = "";
+  const hoje = new Date().toISOString().split("T")[0];
+  contadores = {};
+  atividades.forEach(nome => {
+    contadores[nome] = (historico[hoje]?.[nome]) || 0;
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <h3>${nome}</h3>
+      <div class="counter" id="contador-${nome}">${contadores[nome]}</div>
+      <div class="actions">
+        <button class="plus" onclick="alterarContador('${nome}', 1)">+</button>
+        <button class="minus" onclick="alterarContador('${nome}', -1)">-</button>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function exportarPDF() {
+  document.getElementById("closeHistory").style.display = "none";
+  document.getElementById("exportPdfBtn").style.display = "none";
+  window.print();
+  document.getElementById("closeHistory").style.display = "inline";
+  document.getElementById("exportPdfBtn").style.display = "inline";
+}
+
+function salvarHistorico() {
+  const hoje = new Date().toISOString().split("T")[0];
+  if (!historico[hoje]) historico[hoje] = {};
+  atividades.forEach(nome => {
+    historico[hoje][nome] = contadores[nome];
+  });
+  localStorage.setItem('historico', JSON.stringify(historico));
+  localStorage.setItem('historicoDetalhado', JSON.stringify(historicoDetalhado));
+}
+
+function alterarContador(nome, delta) {
+  const hoje = new Date().toISOString().split("T")[0];
+  if (delta > 0) {
+    const hora = new Date().toLocaleTimeString();
+    if (!historicoDetalhado[hoje]) historicoDetalhado[hoje] = [];
+    historicoDetalhado[hoje].push({ atividade: nome, hora });
+  } else if (delta < 0) {
+    if (historicoDetalhado[hoje]) {
+      for (let i = historicoDetalhado[hoje].length - 1; i >= 0; i--) {
+        if (historicoDetalhado[hoje][i].atividade === nome) {
+          historicoDetalhado[hoje].splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+  contadores[nome] = Math.max(0, (contadores[nome] || 0) + delta);
+  document.getElementById("contador-" + nome).textContent = contadores[nome];
+  salvarHistorico();
+}
+
+function mostrarHistoricoDiario() {
+  const hoje = new Date().toISOString().split("T")[0];
+  const container = document.getElementById("historyContainer");
+  container.innerHTML = `<h2>Relatório Diário - ${hoje}</h2>`;
+
+  const tabela = document.createElement("table");
+  tabela.innerHTML = `<tr><th>Atividade</th><th>Quant</th><th>Comentário</th></tr>`;
+
+  const contagem = {};
+  (historicoDetalhado[hoje] || []).forEach((reg, index) => {
+    contagem[reg.atividade] = (contagem[reg.atividade] || 0) + 1;
+    const linha = tabela.insertRow();
+    linha.innerHTML = `
+      <td>${reg.atividade}</td>
+      <td>${contagem[reg.atividade]}</td>
+      <td>
+        <textarea rows="2" style="width:100%;" data-index="${index}" oninput="atualizarComentario(${index}, this.value)">${reg.comentario || ""}</textarea>
+      </td>
+    `;
+  });
+
+  container.appendChild(tabela);
+  document.getElementById("historyModal").style.display = "flex";
+}
+
+function atualizarComentario(index, novoComentario) {
+  const hoje = new Date().toISOString().split("T")[0];
+  if (historicoDetalhado[hoje] && historicoDetalhado[hoje][index]) {
+    historicoDetalhado[hoje][index].comentario = novoComentario;
+    localStorage.setItem('historicoDetalhado', JSON.stringify(historicoDetalhado));
+  }
+}
+
+function mostrarHistoricoMensal() {
+  const container = document.getElementById("historyContainer");
+  container.innerHTML = `<h2>Relatório Mensal</h2>`;
+
+  const tabela = document.createElement("table");
+  tabela.innerHTML = `
+    <tr>
+      <th>Atividade</th>
+      <th>Quantidade</th>
+      <th>Mês/Ano</th>
+    </tr>
+  `;
+
+  const somaAtividades = {};
+  let mesAnoAtual = "";
+
+  for (const dia in historico) {
+    const dataObj = new Date(dia);
+    const mesAno = dataObj.toLocaleDateString("pt-BR", { month: "2-digit", year: "numeric" });
+
+    mesAnoAtual = mesAno;
+
+    for (const nome in historico[dia]) {
+      const quantidade = historico[dia][nome];
+      if (quantidade > 0) {
+        somaAtividades[nome] = (somaAtividades[nome] || 0) + quantidade;
+      }
+    }
+  }
+
+  const atividadesOrdenadas = Object.keys(somaAtividades).sort();
+
+  atividadesOrdenadas.forEach(nome => {
+    const tr = tabela.insertRow();
+    tr.innerHTML = `
+      <td>${nome}</td>
+      <td style="text-align:center;">${somaAtividades[nome]}</td>
+      <td style="text-align:center;">${mesAnoAtual}</td>
+    `;
+  });
+
+  container.appendChild(tabela);
+  document.getElementById("historyModal").style.display = "flex";
+}
+
+function mostrarHistoricoPorDia(dataSelecionada) {
+  if (!dataSelecionada) return;
+
+  const container = document.getElementById("historyContainer");
+  const dataFormatada = new Date(dataSelecionada).toLocaleDateString("pt-BR");
+
+  container.innerHTML = `<h2>Relatório Diário - ${dataFormatada}</h2>`;
+
+  const tabela = document.createElement("table");
+  tabela.innerHTML = `
+    <tr>
+      <th>Atividade</th>
+      <th>Quantidade</th>
+      <th>Data</th>
+    </tr>
+  `;
+
+  const atividadesDoDia = historico[dataSelecionada] || {};
+  const nomesOrdenados = Object.keys(atividadesDoDia).sort();
+
+  nomesOrdenados.forEach(nome => {
+    const quantidade = atividadesDoDia[nome];
+    if (quantidade > 0) {
+      const tr = tabela.insertRow();
+      tr.innerHTML = `
+        <td>${nome}</td>
+        <td style="text-align:center;">${quantidade}</td>
+        <td style="text-align:center;">${dataFormatada}</td>
+      `;
+    }
+  });
+
+  container.appendChild(tabela);
+  document.getElementById("historyModal").style.display = "flex";
+}
+
+
+function zerarContadores() {
+  if(confirm("Tem certeza que deseja zerar todo o histórico?")) {
+    contadores = {};
+    atividades.forEach(nome => contadores[nome] = 0);
+    document.querySelectorAll(".counter").forEach(el => el.textContent = "0");
+    localStorage.removeItem('historico');
+    localStorage.removeItem('historicoDetalhado');
+    historico = {};
+    historicoDetalhado = {};
+  }
+}
+
+function fecharHistorico() {
+  document.getElementById("historyModal").style.display = "none";
+}
+document.getElementById("btnCalendario").addEventListener("click", function() {
+  const diasComAtividade = Object.keys(historico).filter(dia =>
+    Object.values(historico[dia]).some(qtd => qtd > 0)
+  );
+
+  flatpickr("#btnCalendario", {
+    dateFormat: "Y-m-d",
+    onDayCreate: function(dObj, dStr, fp, dayElem) {
+      const dataStr = fp.formatDate(dayElem.dateObj, "Y-m-d");
+      if (diasComAtividade.includes(dataStr)) {
+        dayElem.classList.add("day-has-activity");
+      }
+    },
+    onChange: function(selectedDates, dateStr) {
+      if (dateStr) {
+        mostrarHistoricoPorDia(dateStr);
+      }
+    }
+  }).open();
+});
+
+
+  
+criarBotoes();
+
+</script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+</body>
+</html>
